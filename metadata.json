@@ -1,0 +1,6 @@
+{
+  "name": "电波破译局：远路信号",
+  "description": "《电波破译局：远路信号》（SIGNAL: YUANLU）是一款基于远路播客原声分级资源打造的像素风英语听力破译游戏，融合听音选词、磁带拼接、盲听拼写、电波插件构筑与橙色错词检修复盘。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

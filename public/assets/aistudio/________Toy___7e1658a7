@@ -1,0 +1,527 @@
+﻿《电波破译局：远路信号》——基于 B站 Toy 平台与远路播客资源的像素风英语学习游戏策划与开发方案
+针对 B站 Toy（https://www.bilibili.com/toy/publish/）的平台机制，以及你提出的“不修改 yuanlu 后端、只读复用资源、精美像素风、难度可调、强吸引力并推广远路播客全端”等核心要求，本方案为你策划并架构了一款结合原声听力训练与复古街机反馈的像素风游戏——《电波破译局：远路信号》（SIGNAL: YUANLU），前端代码与离线构建管线完全独立存放于 yuanlu-toy/ 目录中。在赛道定位上，该方案与 B站百万级背词爆款《刘晓艳行动》形成错位竞争1：充分利用远路播客（https://www.wxkzd.com）已有的原声分级播客、词级扫光时间戳与 AI 精讲资产，将其转化为“听音破译 + 磁带修复 + 轻量构筑”的沉浸式玩法，再借由 B站站内分发红利合规反哺远路播客网页版、Android 版与微信小程序版3。
+在正式启动研发前，有三项底层判断直接决定项目能否顺利过审并稳定承接爆发流量。第一，采用“构建期只读离线采集 + 纯静态打包”架构，替代运行时直连 wxkzd.com：B站 Toy 实际运行在独立域名 www.bilibilitoy.com 的沙箱 iframe 中，平台正在逐步收敛外部资源与自有 API 权限，叠加 yuanlu 后端不可修改（无法补充 CORS 跨域头）的约束，在本地构建阶段通过脚本只读拉取并切片压缩为纯静态包，是最稳妥且零跨域风险、零后端并发压力的落地方案4。第二，严格遵循站外导流合规红线：Toy 内明令禁止广告、站外跳转链接、站外二维码与第三方登录，因此三端推广必须搭建“游戏内原生品牌心智植入 → SDK 合规跳转 UP 主「远路漫漫」（UID 1439010402）空间与精讲视频 → 个人简介与置顶评论承接网页版/Android/小程序”的三级站内闭环4。第三，提前规避分类屏蔽与音频版权两大隐性风险：Toy 将分类设为「游戏」后会自动禁止未成年人游玩，若目标受众包含初高中学生需审慎选择分类标签4；同时音频选材应以远路库中已收录的 1,595 集公有领域素材（VOA Learning English）作为首发主力，最大程度规避第三方版权纠纷7。
+一、B站 Toy 发布平台深度分析：生态红利、技术边界与合规红线
+1.1 平台生态现状与知识类 UP 主的流量杠杆
+哔哩哔哩 Toy 是 B站于 2026 年 6 月启动内测的网页互动内容发布平台，创作者可将本地制作的静态网页小游戏、互动叙事或实用工具一键发布至站内，供观众免安装即点即玩，并通过视频挂载、动态、评论区与【哔哩哔哩玩具铺】形成站内裂变11。平台冷启动扩张极快：2026 年 7 月 8 日累计作品刚过 300 件、累计体验超 850 万次，而据近期站内作品汇总页统计，在架作品数已攀升至 9,142 款，头部单品《大狗大狗叫叫叫》累计游玩达 938.2 万次1。对垂直英语知识 UP 主而言，B站 Toy 的核心价值在于已被官方案例印证的中小账号破圈杠杆，以及“像素风”与“英语学习”两大标签在站内的现实承接力。
+  
+
+从上述数据中可以观察到三条直接影响产品决策的生态特征。其一，英语学习类作品在 B站 Toy 具备破圈潜力，开源背单词游戏《刘晓艳行动》凭借“答对开火、答错掉血、复盘橙色标错词”的即时反馈闭环以及关注解锁高难关卡机制，取得了 114.7 万次游玩与 138.3 万次联动视频播放1。其二，像素美术风格在站内具有较高接受度且研发投入可控，《黑神话像素版 1.1》达到 121.5 万次游玩，表明 2D 像素视觉完全能够支撑爆款传播1。其三，官方展示的典型案例说明账号基数并非增长上限：4,232 粉丝的 @NFS360 通过互动作品《合乎周礼》获得 151 万视频播放（358 倍于粉丝数），4,627 粉丝的 @二二QvQ 借助《公路之王》在 34 天内涨粉 15 万（33.5 倍）15。当然，这类官方展示案例属于头部特例而非平均表现，但其背后机制值得借鉴——只要作品“30 秒内可上手、视频演示有直观节目效果、玩法具备复习实用性”，就有机会将单期播放高效转化为远路播客的潜在用户。
+1.2 平台技术运行机制、硬性规格与 SDK 能力矩阵
+B站 Toy 的对外访问地址形如 https://www.bilibili.com/toy/<slug>/index.html（复制分享链接时须保留 index.html 后缀，避免部分场景跳转异常），而页面本体并非直接跑在 bilibili.com 下，而是被托管并装入 www.bilibilitoy.com/toy/<slug>/... 的沙箱 iframe 中执行5。此外，官方 FAQ 指出鸿蒙版 B站目前支持进入和使用 Toy 但暂不支持点赞/评论等互动，国际版功能完备度也低于国内主站，因此核心交互不可强依赖端侧扩展互动能力4。具体工程边界整理如下：
+
+
+技术维度
+	平台硬性规范与限制
+	工程避坑与实操要求
+	包体与入口 HTML 上限
+	默认总包体上限 50 MB（更大包体须在【发布平台】-【创作者设置】单独申请）；入口 index.html 解压后严禁超过 1 MB（超限会直接被预览与提交拦截，报错 307000）；其他非入口 HTML ≥ 12 MB 会触发加载慢警告4。
+	切勿使用单文件打包模式将图片、音频或 JSON 内联进 index.html；入口文件控制在 20 KB 左右，独立静态资源开启 contenthash 指纹便于浏览器缓存复用17。
+	子路径与路由约束
+	页面运行在 /toy/<slug>/ 子路径下；绝对路径（/assets/...）与根绝对跳转是最常见的线上白屏原因18。
+	Vite 必须显式配置 base: "./"；内部视图切换采用内存状态机或 Hash 路由（#/...），不使用改写根路径的 History 路由18。
+	文件后缀白名单
+	官方仅允许白名单内后缀上传，其余文件（如后端脚本、可执行文件）会被自动过滤4。据第三方引擎（Pygame Studio）面向 B站 Toy 的适配文档，白名单覆盖代码数据 .html .htm .css .js .json .wasm .data .md .csv .tsv、图像 .png .jpg .jpeg .gif .svg .webp .ico、字体 .woff2 .woff .ttf .eot 及音视频 .mp3 .wav .ogg .m4a .mp4 .webm（具体以发布平台实时 FAQ 为准）20。
+	构建产物严禁包含 .mjs 文件，避免被容器丢弃；打包前清理 .git、node_modules、.DS_Store 和旧版 toy.yaml18。
+	JS SDK 注入与鉴权
+	在 index.html 引入 <script src="//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script> 注入全局 window.toy；在本地或站外浏览器直接打开时 SDK 不可用19。
+	仅在 bili-toy 构建模式注入脚本；封装适配层在调用前统一检测 window.toy 及 await toy.isSupport(ability)，本地开发自动切换至 Mock 降级8。
+	用户信息与作者互动
+	getUserProfile() 仅在用户确认后返回头像、昵称及当前 Toy 假名 toyOpenId（不提供真实 UID/MID 或登录令牌）；getAuthorRelation() 查询关注、老粉、粉丝勋章与包月充电状态；getVideoUserActions() 查询对作者视频的点赞、投币与收藏状态8。
+	关注与三连接口只校验登录态、不弹数据确认窗；官方提醒充电查询仅含包月信息且为前端校验、存在被破解可能，仅宜用于外观皮肤或进阶挑战解锁4。
+	云存档与排行榜
+	setCloudStorage 单用户单 Toy 上限 128 个 Key，Key ≤ 128 字节（禁 __ 开头），Value 为字符串且 ≤ 1024 字节，默认按“登录用户 + Toy”隔离（平台另支持同一用户跨 Toy 的共享存档机制）4；submitScore 文档定义榜位 board 为 1/2/3（注：社区部分项目提及支持至 4 榜位，上线前需以线上最新 SDK 实测为准），周期支持 all/month/week/day，整数分数范围 -16777216 ~ 16777215（适配 Float32），仅保留历史最高分4。
+	官方 FAQ 提示单个 Toy 的云存储与排行榜共享约 50 QPS 限流（超限报 307044），官方工具链文档同时注明线上阈值可动态调整，代码不应写死固定节流常数，必须改为“局内内存操作 + 关键节点批量落盘 + 捕获 307044 指数退避”4。判断是否上榜须读 getMyRank 返回的 ranked 布尔值而非 score8。
+	横竖屏与容器状态
+	getContainerState()、onContainerChange()、setContainerMode() 仅 B站 App（≥ 9.9.0）支持；setContainerMode 的 Promise 返回不代表方向切换已生效4。
+	须先通过 onContainerChange() 订阅 viewport / safeArea / orientation，再调用 setContainerMode；在回调中刷新画布并做延时重试兜底，规避官方 FAQ 记录的“全屏横屏后画面变小”问题4。
+	分享、存图与站内跳转
+	navigate({ type, id }) 支持在用户点击手势内跳转站内 video/space/search/opus/tribee/toy；saveImageToAlbum（仅 App，base64 上限 5 MB，建议 ≤ 2 MB）、share（仅 App）及 getQrCode（边长 80–1024 px）仅允许传入当前 Toy 相对路径，传外域 URL 或 ../ 越界将报 invalid_param8。
+	战报存图在 Web 端降级为浏览器导出图片；推广导流仅使用 navigate 跳转至站内主页或视频，严禁试图通过 getQrCode 生成外链二维码8。
+	审核与运维流
+	常规审核约 10 分钟内完成；slug 一旦发布永久不可更改；可见性支持所有人可见、链接访问与密码访问（4–32 字符）；视频绑定（video bind）即时生效无需审核，1 个视频限绑 1 个 Toy，1 个 Toy 可绑多个视频4。
+	使用官方 bilibili/toy 仓库的 toy_doctor.py 静态预检，走“生成预览链接 → 真机核验 → 显式确认提交审核”两段式流程；按官方建议开设两个独立 Toy 分别作为密码测试版与正式版4。
+	1.3 立项前必须排雷的五大合规红线
+B站 Toy 在上线前会同时经过安全检测与人工内容审核，任何触碰底线的商业化或互动设计都面临极高的驳回、限流或下架风险4。结合官方《Toy 开发者 FAQ》与平台管理规范，本游戏必须从设计源头严守五条红线：
+1. 严禁站外跳转、外链二维码与商业广告：禁止在 Toy 内放置广告、站外链接、第三方账号登录/跳转（如微信/QQ 登录）、iframe 嵌套外部网页、微信/支付宝收款码或站外下载引导，且不得使用常驻式引导条干扰游玩4。因此，远路播客三端的推广绝不能采取直接粘贴 wxkzd.com 超链或微信小程序码的做法。
+2. 「游戏」分类自动屏蔽未成年人：官方 FAQ 明确说明，将作品类型设为「游戏」后，未成年人账号将自动无法游玩4。若你的受众聚焦大学生（四六级、考研、雅思）与职场人群，选「游戏」分类最契合游戏分发池；若希望兼顾初高中生群体，则须在首发前审慎评估选用「工具」或「互动叙事」等非游戏分类标签（同时注意平台存在自动分类校验，须保证产品形态与所选标签合理匹配）4。
+3. 必须保留免交互可见的基础核心内容：Toy 内至少保留用户无需关注、点赞或投币即可直接体验的完整基础内容，不得以锁死基础功能作为引导关注的筹码4。
+4. 严格规避未经授权的 UGC 与自由输入：平台将用户自定义上传文字/图片、聊天室、画板以及自建昵称/头像列为安全红线，并正逐步向权限点审核收敛4。因此玩家昵称头像只能取自 toy.getUserProfile() 或系统预置电台代号；听写拼写模式下的键盘输入必须严格限定为本地只读比对，既不持久化存储任意自由文本，也不向其他玩家展示。
+5. 外部资源与自有 API 权限收敛：虽然 Toy 平台支持申请调用自建 API 权限（须在【创作者设置】提交，每个工作日 14:00 集中审核），但官方同时提醒外部资源引用权限正逐步收敛、建议减少对第三方资源的依赖4。叠加“不得修改 yuanlu 后端”的约束，运行时零外域请求是最安全的设计基准。
+二、远路播客（yuanlu）资源盘点与版权安全分层
+2.1 现有内容库资产映射与版权风控分级
+根据远路播客官网（https://www.wxkzd.com）、下载页及 B站账号「远路漫漫」（UID 1439010402）的公开资料，你的 yuanlu 后端已积累了极具差异化的英语听力内容资产：四大推荐频道合计即包含 2,158 集原声播客（VOA 1,595 集 + BBC 475 集 + NPR 76 集 + CNN 12 集），外加 SEND7、Espresso English、ELLLO、Podnews Daily、Al Jazeera 等多档节目，且单集详情页已具备 CEFR A1–C2 六级难度标注、双语逐句同步字幕、词级扫光高亮时间戳、点词即查（释义/音标/词源）以及 AI 精讲（难点词预扫、长难句拆解、跟读句推荐与理解测验）3。
+由于 B站平台明确规定 Toy 作品的版权合规责任由作者独立承担，若版权方发起投诉平台将依法处理4，我们在从 yuanlu 下载素材打包进 Toy 之前，必须对现有播客源实施严格的版权分层筛选：
+
+
+播客来源 / 频道
+	远路站内体量与代表节目
+	对应 CEFR 难度与主题
+	版权属性核查与 Toy 选材优先级
+	VOA Learning English
+	1,595 集（9 档），含 Words & Their Stories（250 集）、U.S. History（63 集）、America's National Parks（12 集）等7
+	A2–B2；地道习语、美国历史、自然文化、清晰慢速/常速美音
+	P0 首发核心主力：依据美国联邦版权法（17 U.S.C. §105），VOA 独家制作的文本与音视频属于公有领域（Public Domain），但需自动排除美联社（AP）等第三方通讯社供稿并标注来源 voanews.com9。
+	公版经典英文故事
+	如「远路漫漫」已在 B站发布的《圣诞颂歌 A Christmas Carol》等经典文学分集33
+	B1–C2；经典文学叙事、长难句精读
+	P0/P1 节日与文学特别篇：原著文本处于公有领域；若录音采用自有录制或明确 CC0/公版朗读源，可在无版权顾虑的前提下打造极高口碑的主题关卡。
+	ELLLO Podcast
+	Learn Grammar for CEFR A1（25 集）、CEFR A2、ELLLO Podcast（25 集+）7
+	A1–B2；短对话、基础语法、世界多国口音、词汇扩展28
+	P1 需授权确认：ELLLO 官方 FAQ 虽欢迎教师免费下载音频用于课堂或班级 LMS36，但其播客源仍标注 All rights reserved 版权保留37。公开发布至 B站 Toy 属于面向公众再分发，建议先发邮件征得创作者同意，或首发先用 VOA 初级专题覆盖 A1–A2。
+	BBC Learning English
+	475 集（9 档），站内热度最高：6 Minute English（94 集，1.2k 收听）、Learning Easy English（0.6k）、Work / Conversations（各 0.3k）、Vocabulary（52 集）7
+	A2–B2；英音、日常对话、职场英语、高频短语27
+	P2 高风险慎用：虽为免费教育节目，但 BBC 保留完整版权41。建议不在 Toy 静态包内整集搬运 BBC 音频，而是将 BBC 热门节目的深度精听体验保留在远路播客主站及 B站精讲视频中作为导流亮点。
+	NPR / SEND7 / CNN / Al Jazeera / Podnews / Espresso
+	Espresso English（163 集）、SEND7（80 集）、NPR Short Wave / Up First（76 集）、Podnews（50 集）、The Take（43 集）、CNN（12 集）7
+	B1–C2；每日新闻、科普、商业与时政7
+	P2 审慎规避：商业及公共广播媒体存在明确版权主张，高阶 C1–C2 关卡建议优先抽取 VOA 常速深度专题与公版文学/科普录音，避免 Toy 下架风险。
+	2.2 词级时间戳与 AI 精讲的“降维复用”逻辑
+普通独立开发者制作英语听力游戏时，最昂贵的人力瓶颈在于逐句打轴、校准单词时间戳以及编写高质量释义与考题。而远路播客后端已沉淀的三类结构化数据，可以直接无痛转化为本游戏的关卡内核3。
+首先是词级扫光时间戳。借助你现有的逐词起止时间数据，离线管线既可以精准切割 4–8 秒的自然语义单句，又能在游戏播放原声时驱动像素示波器与“逐词扫光高亮”完全同步，甚至支持在玩家听漏某个连读词时，一键只回放该挖空词前后 0.8 秒的局部发音片段。其次是AI 精讲资产。远路播客单集自带的“难点词汇预扫、长难句拆解、跟读句推荐与理解测验”可直接充当零成本的题库生成器：难点词汇自动成为高权重挖空靶点，长难句拆解直接渲染为结算复盘页的「电报译文解析卡」，理解测验则改造成关底 Boss 题3。最后是CEFR 分级与收听热度，单集标注的 A1–C2 等级直接映射为游戏内的电波频段，让用户从零基础到高阶听力都能无缝找到契合自己水平的“心流区间”26。
+2.3 为何必须采用“构建期只读采集”而非“运行时直连后端”
+在“绝对不能修改 yuanlu 后端、只能读取接口和下载资源”的铁律下，若让游戏前端在用户浏览器里直接向 https://www.wxkzd.com 发起 API 请求，将同时面临三重硬阻塞。第一重是跨域拦截：Toy 运行于 www.bilibilitoy.com 域名下，如果 yuanlu 后端现有响应头未针对该域放行 CORS，浏览器会直接阻断 fetch 请求，而后端又不允许改代码补加响应头5。第二重是平台权限与政策风险：在 Toy 内请求外部自有 API 必须单独提交权限点申请并等待审核，且平台 FAQ 已明确表态外部资源引用权限正逐步收敛4。第三重是生产环境雪崩风险：一旦 Toy 联动视频爆火涌入上千名并发玩家，直连音频流与接口会直接打满 wxkzd.com 带宽，危及你现有的网页版、Android 客户端与微信小程序的正常服务。
+因此，工程上应当彻底切断 Toy 运行时与 yuanlu 后端的耦合：在 yuanlu-toy/ 中编写本地构建期采集脚本，发版前在本机只读拉取目标播客的元数据、字幕与原始音频，经由本地自动出题与 FFmpeg 切片压缩后，全部编入纯静态产物上传至 B站 Toy 托管分发。这样既严格遵守“只读不改后端”，又能实现 0 跨域报错、0 后端带宽消耗、B站 CDN 秒级冷启动。
+三、核心游戏策划：《电波破译局：远路信号》（SIGNAL: YUANLU）
+3.1 世界观设定与差异化定位
+相比市面上以“静态词表 + 翻译选择”为主的背词小游戏（如已获 114.7 万次游玩的《刘晓艳行动》）1，远路播客最不可替代的优势是真实播客语境中的“听觉沉浸感”3。为了让英语听力拥有复古独立游戏般的浪漫氛围与代入感，我们将世界观设定为“深夜跨洲像素电台”：
+游戏设定：在一列名为「远路号（Farway Express）」的深夜像素列车上，你担任电波破译员。一盘盘收录着全球英语广播（历史档案、习语博物馆、自然国家公园、经典文学电波）的复古磁带遭到了“静电噪点怪（Static Glitch）”侵蚀，关键语句出现音频故障与字符乱码。你需要拨动复古收音机旋钮调准频段，聆听真实播客原声，在声波划过示波器时捕获缺失词块、重组错乱磁带或盲听拼出完整单词，修复磁带并点亮全球电波收藏墙。
+这一桌面工作台式的交互美学吸收了《Papers, Please》“屏幕内所有机械控件皆服务于当前任务”的紧致信息设计，并融合了《VA-11 Hall-A》的深夜复古 Lo-Fi 像素氛围45——车窗夜景、旋转卡带、实时示波器、生命值指示灯与逐词扫光字幕彼此联动，让学习过程天然具备操作仪式感。
+3.2 核心玩法循环与即时反馈设计
+单局游戏严格控制在 2.5–4 分钟，契合 B站用户刷视频顺手点开的碎片时间习惯，完整循环为“调频选带 → 听音破译 → 连击超频 → 橙色错词复盘 → 插件与图鉴构筑”。
+  
+
+为避免单调刷题导致的疲劳感，一局 6–12 句原声破译由四种互补的轻快题型交错组成，同时兼顾移动端单手触控与 PC 端键盘操作习惯14：
+
+
+题型代号与名称
+	核心听译交互机制
+	重点训练的英语能力
+	适配终端与难度分布
+	题型 A · 频段捕获
+	播放 4–8 秒原声并扫光至故障空位，玩家在 4 个像素按键中选中正确单词；干扰项优先设计为同音/近音词（如 cut / caught / cat / coat）或易混词组。
+	真实语流中的音素辨别、连读/弱读识别、词汇上下文匹配
+	手机竖屏单手体验极佳；覆盖 Easy / Normal 主力题
+	题型 B · 磁带拼接
+	针对 4–6 词的地道短语或固定搭配（如 cut corners / take it for granted），将乱序磁带块按听到的语序依次点选拼接。
+	语块抓取、固定搭配、自然语序语感
+	手机与 PC 均顺手；覆盖 Normal / Hard 进阶题
+	题型 C · 盲听解码
+	仅提示单词音节格与词长，玩家用物理键盘或底部像素 A–Z 软键盘逐字拼出目标词；每敲对一格发出清脆 8-bit 机械音并点亮波形。
+	精确拼写、语音-拼写映射、纯盲听解码
+	PC 键盘手感极佳，手机支持软键盘；覆盖 Hard / Master
+	题型 D · 关底终极译码
+	每关末尾触发「Boss 信号干扰」，直接复用远路播客 AI 精讲中的情景理解题或两句连续盲听连击，击破后触发磁带修复评级盖章3。
+	段落语义综合理解与高潮记忆强化
+	全平台通用；每关第 12 题固定压轴
+	游戏“爽感（Juice）”与容错教育闭环：借鉴动作游戏与《Balatro》的连击正向激励，连续答对将推动 Combo 倍率（×1 → ×2 → ×3 → ×5）阶梯上升；达到 5 连击后触发 OVERDRIVE 超频状态，列车夜景星轨提速、示波器切换金青霓虹光谱、电波币产出翻倍47。答错或超时则扣减 1 格像素信号生命值，触发 120 毫秒屏幕微震与短促静电音效，随即自动以 0.85x 慢速回放一遍目标词局部语音并在屏幕定格正确拼写与中文释义，确保每次失误都变成有效学习而不是单纯挫败。
+3.3 多维度可调难度系统
+针对英语学习者语言水平差异大、操作终端不一的现实，游戏摒弃单一的“简单/困难”开关，构建了“CEFR 语言频段 × 游戏挑战档位 × 单局节奏模式”三维难度配置体系：
+
+
+难度维度
+	可选档位
+	语速与音频调制
+	字幕与辅助机制
+	题型与容错规则
+	适配人群与开放策略
+	维度一：CEFR 语言频段
+	A1–A2 启航频段
+	清晰慢速原声
+	支持双语/纯英自由切换
+	高频日常词、基础句型（VOA 初级/基础对话）
+	零基础/复健党；免交互全免费开放4
+	
+
+	B1–B2 进阶频段
+	标准播客常速
+	默认挖空英文字幕，支持点查中文
+	地道习语、历史与文化专题（VOA Words & Their Stories 等）
+	大学生四六级/考研/职场；免交互全免费开放
+	
+
+	C1–C2 极客频段
+	原生偏快/复杂语流
+	默认关闭中文提示
+	长难句、深度文化与文学叙事
+	雅思托福/高阶听力；通关前置或关注 UP 主解锁
+	维度二：游戏挑战档位
+	漫游（Easy）
+	0.85x 保调慢速
+	全程双语字幕 + 无限次重听
+	仅题型 A（4 选 1）
+	5 格生命、无倒计时；轻松磨耳朵（1.0× 得分）
+	
+
+	监听（Normal）
+	1.0x 原速
+	仅英文字幕挖空（中文需耗提示次数）
+	题型 A + 题型 B
+	3 格生命、12 秒限时、重听限 3 次（1.5× 得分）
+	
+
+	破译（Hard）
+	1.0x–1.1x 保调微加速
+	隐藏整句字幕（仅留音标与词长提示）
+	题型 B + 题型 C（拼写）
+	3 格生命、8 秒限时、重听限 2 次（2.2× 得分）
+	
+
+	静默深空（Master）
+	1.15x + 轻微复古电台底噪
+	纯盲听无提示
+	题型 C 拼写连击 + Boss 题
+	1 格生命（容错归零）、6 秒限时（3.5× 冲榜倍率）
+	维度三：单局班次模式
+	极速 / 标准 / 无尽 / 每日电波
+	极速 6 句（~2 分钟）；标准 12 句（~3.5 分钟）；无尽模式随波次渐进加速
+	每日电波以北京时间日期为确定性种子，全服每日同题
+	无尽与每日挑战直连 B站 Toy 排行榜
+	兼顾碎片刷关、系统精练与全服冲榜竞技
+	3.4 长线留存与科学复盘闭环
+要让玩家在通关几盘后依然愿意次日回访，必须在主玩法之外搭建“有收集、有成长、有社交比较、有真实提分感”的四层长线闭环49。
+第一层是电波调谐插件（Roguelite 轻构筑）。玩家破译句子赚取纯局内货币「电波币」（零充值商业化），可在列车维修台解锁并同时装配最多 3 枚像素插件：例如「0.8x 慢放电容」（每局提供 3 次不扣分降速重听）、「首字母雷达」（拼写模式自动点亮首尾字母）、「静电护盾」（抵挡每局首次答错且不断连击）、「超频倍增器」（5 连击后电波币与得分额外加成）。这种轻构筑机制能显著提升重玩乐趣，激励玩家反复刷关攒币解锁全套插件14。
+第二层是复古像素磁带图鉴壁。每一档播客专辑对应一盘独立手绘像素封面的磁带（如《习语博物馆》《美国国家公园》《圣诞颂歌》），三星通关后磁带由磨损灰态点亮为全彩霓虹态并陈列在专属图鉴墙上，既满足收藏强迫症，又润物细无声地展示远路播客的节目广度。
+第三层是每日同题电波与三大站内排行榜。利用日期确定性伪随机算法（YYYYMMDD），每天从本地题库自动抽出 10 句组成「今日电波」，全服玩家在完全一致的考卷上比拼精度与手速，角逐日榜与周榜；同时开放「无尽破译生存榜」与「累计听译 XP 总榜」，配合结算一键生成像素战报海报分享至站内8。
+第四层是错词磁带检修室（科学复盘）。吸收《刘晓艳行动》深受学生党好评的复盘机制14，结算页逐句陈列本轮原声与双语解析，所有答错过的词汇自动打上高亮琥珀橙色标记（后续答对也保留曾错印记供重点盯防），附带点词音标、词源与远路 AI 精讲拆解；玩家可一键触发「只修本轮错词」立打复习关，所有错词同步写入本地与云端的 Leitner 间隔复习队列。
+四、像素风视觉美学与高保真前端 UI 工程规范
+4.1 渲染技术选型：Canvas 2D + 轻量 DOM/Preact 混合架构
+在 B站 Toy 默认 50 MB 总包体、1 MB 入口 HTML 硬限制以及大量用户位于移动端 B站 App WebView 的运行环境下，笨重的游戏引擎不仅拖慢首屏加载，还会带来显存压力与排版不便4。下表结合公开文档与社区实测数据对比五类 Web 2D 方案的权衡：
+
+
+技术方案
+	引擎运行时体积参考
+	移动端 WebView 稳定性
+	像素风保真与字幕交互适配度
+	本项目选型结论
+	原生 Canvas 2D + 轻量 UI 层（如 Preact/Vanilla TS）
+	引擎 0 KB（零重型框架开销，仅含业务代码）51
+	最优：不占用 WebGL 上下文，无显存泄漏与 Context Lost 风险，低端安卓省电稳定51
+	极佳：Canvas 专职绘制像素舞台、示波器与粒子；DOM 专职处理清晰像素按键、逐词扫光字幕、自适应排版与软键盘焦点51
+	首选推荐：把几乎全部 50 MB 预算留给高质量原声切片与像素美术，冷启动极快。
+	PixiJS v8 (8.20.1)
+	社区实测 pixi.min.mjs 原始约 819 KB，gzip 后约 225 KB51
+	良好，但占 WebGL 上下文需处理丢失恢复；v8 的 Canvas 2D 回退仍标注为实验性51
+	擅长上千精灵同屏渲染，但复杂 UI 与高频双语文字排版需额外叠加 DOM51
+	性能过剩：本游戏同屏精灵不足百个，无需引入额外渲染层复杂度。
+	Phaser（v3 自定义 / v4）
+	官方 npm 全量压缩版约 345 KB gzip；Phaser 3 自定义裁剪版可压至 ~110 KB gzip54
+	良好，但完整构建体量较重且内置物理与状态机体系偏大56
+	更适合平台跳跃、弹幕射击等纯动作游戏；处理复杂双语字幕与复习面板不如 DOM 灵活53
+	次选方案：若未来拓展横版动作闯关衍生品再考虑引入。
+	Godot 4.x Web 导出
+	需全量下载 Wasm 运行时（未见官方具体体积基准，显著重于纯前端方案）4
+	较弱：B站官方 FAQ 明确指出 Godot 4.x 对 Web 兼容性一般且需全量下载，更适合单机4
+	移动端 WebView 内横竖屏缩放与中文输入法/软键盘适配成本高
+	不推荐：虽《刘晓艳行动》基于 Godot 4.5.1，但其定位偏跨桌面端单机，不适合轻量化优先的听力 Toy4。
+	Unity WebGL
+	含 WebGL 运行时，包体明显重于原生 Canvas 2D（官方 FAQ 确认可用）4
+	中等，更适合复用已有 C# 团队与重度 2D/3D 资产52
+	对本项目这类 UI 与音频密集型轻游戏属于杀鸡用牛刀
+	不推荐：挤压播客音频切片容量。
+	4.2 像素锐利保真、中英像素字体与双端安全区适配
+Web 像素风游戏最容易在高分屏手机（DPR 2x/3x）上出现“画面发糊、像素块大小不一、中文回退成系统黑体破坏质感”三大通病。本方案通过三套明确规范将美术品质拉齐至精品独立像素游戏水准。
+在像素锐利度渲染层面，所有精灵图、像素磁带封面与舞台 Canvas 均统一开启 CSS image-rendering: pixelated; image-rendering: crisp-edges;，并在 Canvas 2D 获取上下文及每次画布尺寸重算后强制执行 ctx.imageSmoothingEnabled = false57。像素舞台采用两套固定低逻辑分辨率（移动端竖屏 360×640，PC 与横屏平板 640×360），依据当前容器可用视口自动计算最大整数缩放倍率（Integer Scaling）绘制核心精灵，外围背景以无缝像素砖块延展铺满屏幕，杜绝非整数拉伸引起的边缘锯齿畸变57。
+在中英像素排版与版权安全层面，中文正文与释义选用开源免费商用的 Fusion Pixel Font（缝合像素字体，12px proportional zh_hans，OFL-1.1 协议，部署时按协议保留版权声明与许可证副本）51。社区实测其完整 WOFF2 文件仅为 645 KB（覆盖 19,214 个 CJK 汉字与 36,521 个码位）51；在构建管线中集成 fontTools 的 pyftsubset 对游戏全部固定 UI 文案、当前打包题库实含汉字与国际音标进行静态子集裁剪，可进一步削减首屏字体下载耗时（包体预算按约 320 KB 预留，即便极端情况不裁剪也仅多占 ~325 KB，丝毫不构成包体压力）51。英文标题、CEFR 频段徽章与连击倍率叠加约 30 KB 的开源英文点阵字体（如 Press Start 2P 或 Silkscreen），整体视觉统一且极其精致。
+在B站 App 容器安全区与横屏兼容层面，前端初始化时通过 toy.getContainerState() 读取 deviceType / viewport / orientation / safeArea / immersive，并持续订阅 toy.onContainerChange()8。顶部状态栏与底部操作台通过 CSS 自定义变量自动叠加 safeArea.top / bottom，确保不被全面屏刘海、底部手势条及 B站 App 右上角胶囊遮挡。针对官方 FAQ 专门点出的“全屏横屏切换后页面偶发变小”问题，在 onContainerChange 回调中主动重算逻辑视口并安排 150ms 与 400ms 两次延时重绘兜底，确保横竖屏切换稳定铺满4。
+4.3 双轨音频引擎：攻克变速变调与 iOS WebView 兼容暗坑
+听力游戏的核心体验系于声音之上。移动 WebView 存在三大顽疾：非手势拦截自动播放、老版本 iOS 不支持 OGG 容器、以及用 Web Audio API 调倍速导致人声尖锐变调。因此必须将播客原声与像素音效分离为两条独立音轨。
+轨道一（播客原声轨）基于双 <audio> 实例池轮转预加载实现（播放当前句时静默缓存下一句，消除切题停顿）。调速依赖 HTMLMediaElement 原生属性 playbackRate 与 preservesPitch = true（MDN 文档显示标准 preservesPitch 在 Android WebView 86+ 与 iOS WebView 17.2+ 全面支持，同时补充旧版前缀 webkitPreservesPitch = true 兼容老款 iOS 设备），确保在 0.85x 慢速与 1.15x 加速档位下完全保持主播原声声线不变调64；同时必须同步赋值 defaultPlaybackRate，避免切换 src 后浏览器自动把倍速重置回 1.065。所有原声切片统一封装为 MP3（或 AAC-LC M4A），彻底规避 iOS 18.4 以前 Safari/WKWebView 无法原生解码 OGG 容器的兼容雷区67。
+轨道二（8-bit 像素音效轨）采用 Web Audio API 搭配开源超轻量参数化合成器 ZzFX / ZzFXM（面向 js13k 极限体量设计，所有点击、打字、连击、受击与通关旋律均由极短数字数组实时合成，零额外音效文件）69。游戏首屏设计富有仪式感的复古拨盘按钮“点击开机调频（TAP TO TUNE IN）”，在用户首次点击手势中一次性 resume() AudioContext 并静音触发 <audio> 播放权限解锁，一劳永逸解决双端自动播放限制。
+五、不修改后端的技术架构：yuanlu-toy 目录设计与核心管线
+5.1 yuanlu-toy 工程目录规划
+为保证与现有 yuanlu 业务仓库完全物理隔离，将整个前端工程与本地构建期采集脚本统一放在 yuanlu-toy/ 目录下，基于 TypeScript + Vite + Preact + Canvas 2D 构建。需要说明的是，由于当前无法直接读取你本地 yuanlu 后端的私有接口路径与 JSON Schema，下述采集脚本设计为可配置只读适配层，你仅需在 yuanlu-adapter.config.ts 中映射 wxkzd.com 现有只读接口地址与返回字段即可立刻跑通。
+
+
+yuanlu-toy 子目录 / 文件
+	核心工程职责
+	运行阶段
+	scripts/yuanlu-adapter.config.ts
+	只读接入配置：配置 YUANLU_API_BASE（https://www.wxkzd.com）、只读 Token（如需）、版权白名单节目 ID 与返回字段映射（单集列表、音频地址、词级字幕 JSON、AI 精讲字段）
+	本地构建期
+	scripts/sync-yuanlu.mjs
+	只读资源采集器：按白名单调用远路现有只读 API 下载元数据、双语字幕与原始音频至本地 .cache/raw/（列入 .gitignore），自动跳过非白名单版权源
+	本地构建期
+	scripts/generate-levels.mjs
+	智能出题与挖空引擎：消费词级时间戳与 AI 难点词，结合发音近音表与词性过滤自动生成 4 选 1 干扰项、词序拼接块与拼写题，输出分关压缩 JSON 至 public/data/stages/
+	本地构建期
+	scripts/build-audio.mjs
+	FFmpeg 切片与响度规范化脚本：按单句起止时间扩展缓冲窗口切片，执行 -16 LUFS 播客标准响度均衡并转码为 48 kbps 单声道 MP3，写入 public/audio/
+	本地构建期
+	scripts/subset-font.py
+	扫描 src/ 与 public/data/ 全部实含汉字、标点与音标，调用 pyftsubset 生成裁剪后的 Fusion Pixel 12px WOFF2 写入 public/fonts/
+	本地构建期
+	src/sdk/toyBridge.ts
+	Toy SDK 统一适配层：检测 window.toy 与 isSupport()、提供本地开发 Mock、实现分片云存档 + 307044 退避重试 + localStorage 命名空间热备、防重提排行榜镜像与容器安全区监听
+	浏览器运行时
+	src/audio/dualAudioEngine.ts
+	双轨音频管理器：控制双 <audio> 切片预加载、preservesPitch 变速播放与 ZzFX 8-bit 合成音效并发混音
+	浏览器运行时
+	src/engine/pixelStage.ts
+	纯 Canvas 2D 像素舞台引擎：实现整数缩放夜景列车、双轴磁带转动动画、实时声波示波器、噪点怪受击与超频粒子系统
+	浏览器运行时
+	src/game/levelEngine.ts
+	核心游戏状态机：管理三维难度参数、Combo 倍率、插件增益、北京时间每日种子抽题及 Leitner 错词复习队列
+	浏览器运行时
+	src/ui/
+	轻量 Preact 像素 UI 层（主电台大厅、频段选关、听译操作台、结算电报与 Canvas 战报海报生成器、磁带图鉴墙、错词检修室）
+	浏览器运行时
+	vite.config.ts
+	双模式构建脚本：vite build --mode bili-toy 自动设 base: "./"、按需注入 toy-sdk.js 并输出至 dist-toy/19
+	本地构建期
+	5.2 只读采集、智能出题与 FFmpeg 音频切片流水线
+不同播客来源的原始录音响度落差明显，直接切分拼接会严重损害连贯听力体验。scripts/build-audio.mjs 统一调用 FFmpeg 对每条句子切片实施播客行业通用的 -16 LUFS / -1.5 dBTP 响度归一化73，并加入 80 毫秒首尾淡入淡出消除爆音，最终转码为 48 kbps 单声道 MP3（注：针对固定 48 kbps 单声道 MP3 的实测表明，将采样率从 44.1 kHz 降至 16 kHz 仅能节省 0.06% 的文件体积，因此保留 24 kHz 或 44.1 kHz 即可兼顾清晰齿音与极限压缩）76：
+
+
+
+
+
+
+Bash
+ffmpeg -ss <start_sec> -to <end_sec> -i input_episode.mp3 \
+ -af "loudnorm=I=-16:LRA=11:TP=-1.5,afade=t=in:st=0:d=0.08,afade=t=out:st=<dur_minus_0.08>:d=0.08" \
+ -ac 1 -ar 24000 -c:a libmp3lame -b:a 48k -map_metadata -1 \
+ output_clip.mp3
+
+在自动化出题侧，generate-levels.mjs 按四步流程保证题目兼具趣味性与教学效度：
+1. 高价值语段筛选：过滤时长低于 2.5 秒（语境单薄）或高于 9.5 秒（超负荷）、以及专有名词密度过高的句子，每集播客优选 12 句自然语义完整的精华句。
+2. 智能靶点词抽取：优先匹配远路后端 AI 精讲标注的“难点词汇”与高频动词短语；其次选取实义名词、动词与形容词（剔除无听力训练价值的冠词、介词），并记录目标词在当前切片内的精准起止毫秒偏移。
+3. 音近与形近干扰项构建：引入开源英文发音词典或音素编辑距离算法，从同词性高频词池中筛选发音相近（如 affect/effect、adapt/adopt）或形态混淆的 3 个干扰词，确保“听不清就会选错”，避免一眼识破的低质选项。
+4. 分关按需加载拆分：每集独立输出约 15–25 KB 的轻量关卡 JSON，玩家进入具体关卡时再按需拉取，显著降低首屏内存占用。
+5.3 50 MB 包体容量与高并发 QPS 工程估算模型
+为了把平台两道硬瓶颈——50 MB 默认总包体上限与单 Toy 约 50 QPS 共享云接口限流参考线——在编码前彻底量化验证4，我们建立了一套工程估算模型：假设单条原声切片平均时长 6.0 秒、48 kbps 单声道 MP3 编码（每条约 6,000 B/s × 6s ≈ 35.2 KB），单局时长 3 分钟（180 秒）；对比“批量结算落盘”（每局启动 1 次读 + 结算 1 次批量写 + 约 30% 新纪录提交，合计 2.3 次请求/180 秒）与“朴素逐题落盘”（每局 12 题逐题写 + 读与提交，合计 15 次请求/180 秒）的并发承压差异。
+  
+
+模型清晰地说明了两点工程结论：在包体维度，只要采用 48 kbps 单声道切片，v1.0 首发装入 30 关（共 420 条切片）仅占 17.64 MB，无需申请扩容即可保留逾 32 MB 余量用于后续数月内容更新（极限可容纳约 1,310 条切片、超百关内容）；在并发维度，由于平台云限流按单个 Toy 全局共享且阈值可动态调整，严禁每答一题就调用云存储，必须把所有局内得分与错词暂存内存，仅在关键节点批量合并写入17。
+同时需要重视两项来自社区实战的存储暗坑：一是早期曾有 UP 主反馈 Toy 平台发生过云存档丢失事故77，二是所有 Toy 共享 www.bilibilitoy.com 同源域名，本机 localStorage 理论上对同域下的其他 Toy 可读78。因此，我们采用“16 Key 紧凑分片云存档 + 独立前缀 localStorage 容灾热备（仅存非敏感游戏进度，严禁存入任何账号凭证或隐私位置信息）”的双保险结构4：
+
+
+云存档 Key 规划
+	Key 数量
+	单 Key 预算上限
+	序列化存储内容（紧凑 JSON）
+	写入触发与防限流策略
+	profile_v1
+	1
+	~320 B
+	等级、总 XP、电波币、连胜天数、已装配插件、语速与难度偏好
+	仅在结算、兑换插件或页面 visibilitychange 切后台时合并落盘18
+	stages_a1_a2 / b1_b2 / c1_c2
+	3
+	各 ≤ 900 B
+	按分段打包各关最高星级（0–3）与最高分（每关约 20 B，可覆盖 ~120 关）
+	仅在本局刷新星级或高分时标记脏写
+	wrong_words_0 ~ wrong_words_9
+	10
+	各 ≤ 950 B
+	分片保存最多 ~400 个错词 ID、Leitner 盒等级（1–5）与复习时间戳
+	仅回写本局有变动的 1–2 个分片，绝不全量覆写
+	badges_codex_v1
+	1
+	~800 B
+	像素磁带图鉴解锁位掩码、成就徽章、关注/三连奖励领取状态
+	仅在状态新增时写入
+	best_scores_v1
+	1
+	~256 B
+	本地镜像记录已提交至 board 1/2/3 的历史最高分
+	排行榜节流闸门：结算分未超越镜像高分时不调用 submitScore，节省宝贵配额18
+	云写入封装层采用以下防御性代码模式，捕获 307044 限流错误后执行带随机抖动的指数退避，同时避免瞬时重放放大限流风暴18：
+
+
+
+
+
+
+TypeScript
+export async function saveProgressBatched(dirtyEntries: Record<string, string>) {
+ // 1. 先落盘至带独立命名空间的 localStorage（仅存非敏感进度，防云端异常）
+ for (const [k, v] of Object.entries(dirtyEntries)) {
+   try { localStorage.setItem(`yuanlu_toy_v1_${k}`, v); } catch {}
+ }
+ if (!window.toy || !(await window.toy.isSupport('setCloudStorage'))) return;
+
+ // 2. 合并单次批量上报，捕获 307044 执行指数退避重试
+ let delay = 1000;
+ for (let attempt = 0; attempt < 3; attempt++) {
+   try {
+     await window.toy.setCloudStorage(dirtyEntries);
+     return;
+   } catch (err: any) {
+     if (err?.type === 'http_error' && err?.code === 307044 && attempt < 2) {
+       const jitter = Math.floor(Math.random() * 400);
+       await new Promise((r) => setTimeout(r, delay + jitter));
+       delay *= 2;
+       continue;
+     }
+     throw err;
+   }
+ }
+}
+
+5.4 Vite 构建配置与 toy_doctor.py 自动化发布流
+参考社区已上线 Toy 项目的工程配置实践19，yuanlu-toy/ 的构建与发版按以下三步标准化推进：
+1. 双模式相对路径构建：在 vite.config.ts 中固定 base: "./"，当 mode === "bili-toy" 时将输出目录设为 dist-toy 避免覆盖普通 Web 构建，限制 assetsInlineLimit: 4096 防止图片内联撑大 index.html，显式指定 assets/js/[name].[hash].js 确保文件后缀符合白名单且自带内容缓存指纹18。
+2. 条件注入平台脚本：通过 vite-plugin-html 仅在 bili-toy 构建模式下向 index.html 注入 <script src="//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>，本地调试无需连接 B站生产环境19。
+3. 强制预检与两段式发版：发包前先执行官方 bilibili/toy 仓库提供的 scripts/toy_doctor.py 对 dist-toy/ 静态扫描，修完所有 ERROR 并逐项核查 WARN17。上传时推荐优先在已登录浏览器中操作 https://www.bilibili.com/toy/publish/（注意社区实战提醒：“更新”按钮偶发误入新建表单，提交前务必核对目标 Toy 的 id 与 slug），或通过官方 CLI 走“上传生成预览链接 → 手机 B站 App 扫码真机核验音频/横竖屏/存档 → 显式确认提交审核”的两段式流程17。建议攒齐改动统一更新，减少高频重复提交导致的卡审4。
+六、合规推广与全端增长漏斗：转化远路播客网页版、Android 与微信小程序
+6.1 站内合规边界与高转化替代方案
+要在不触碰 B站 Toy “禁外链、禁广告、禁站外二维码、禁第三方登录”高压线的前提下高效推广远路播客4，关键在于把推广逻辑从“生硬弹外链”升级为“游戏内体验产生深造渴望 → 站内合规跳转至 UP 主资产 → 由主页与视频承接三端矩阵”。
+
+
+推广触点
+	违禁高危做法（严禁触碰）
+	合规高转化实现方式（本方案采用）
+	品牌认知植入
+	顶部常驻广告横幅、弹窗强推 wxkzd.com 网址与下载按钮4
+	将「远路播客 · 远路信号站」自然绘入像素收音机机身铭牌、复古磁带贴纸与开机启动页，原生融入美术风格
+	单关原声延伸承接
+	结算页放置指向 wxkzd.com/podcast/... 的可点击超链4
+	结算复盘页展示本关节目出处与「完整精听 / AI 音素级跟读 / 双语 PDF 导出」功能卡片，按钮在用户点击手势内调用 toy.navigate({ type: 'video', id: '<对应播客BV号>' }) 跳转精讲视频，或 toy.navigate({ type: 'space', id: '1439010402' }) 直达「远路漫漫」B站主页3
+	战报海报与裂变码
+	自行打包二维码库在海报里塞入微信小程序码或 Android APK 下载码25
+	仅调用 toy.getQrCode({ path: 'index.html?from=poster' }) 生成 B站 Toy 站内入口码，合成复古像素战报后用 toy.saveImageToAlbum 存图分享，底栏仅带简洁落款「远路漫漫 · 远路播客出品」4
+	关注与三连激励
+	将第一关锁在关注之后，或强迫充电解锁基础玩法4
+	A1–B2 主线全免费畅玩；调用 toy.getAuthorRelation() 检测已关注「远路漫漫」后解锁“静默深空 Master 难度 + 限定霓虹磁带机皮肤 + 每日免费护盾”；调用 toy.getVideoUserActions() 检测对联动视频一键三连后赠送专属像素勋章2
+	6.2 零侵入构建链路与站内闭环增长漏斗
+将第五章的只读静态构建管线与第六章的合规站内推广漏斗拼接起来，便构成了远路项目与 B站生态之间完整的数据与流量双闭环。
+  
+
+6.3 面向远路三端的差异化承接矩阵与 B站冷启动策略
+《电波破译局》刻意只收录每期播客最精华的 12 句切片且聚焦“听力破译”，由此制造的“听得过瘾但想听整集、想练口语跟读、想导出 PDF 与系统复习生词”的天然体验延展需求，就是最高效的转化钩子。当玩家通过 toy.navigate 进入「远路漫漫」主页与绑定精讲视频后，你在个人简介、置顶动态与视频置顶评论中，可按用户不同学习痛点将流量精准导向远路三端产品3：
+
+
+承接目标终端
+	对应核心用户场景
+	与 Toy 形成互补的杀手级卖点（基于现有产品能力）
+	主页/置顶评论推荐承接话术方向
+	远路播客网页版（wxkzd.com）
+	PC 端精听备考党、大学生
+	整集原声精读听写、AI 长难句拆解、一键导出双语学习稿 PDF3
+	“游戏里没听够的整集播客 + 双语学习稿 PDF，电脑访问远路播客网页版完整精听”
+	远路播客 Android 版（v1.1.0，18.0 MB）
+	手机通勤族、想突破口语瓶颈
+	整集离线缓存后台连播 + AI 音素级语音跟读评测、逐词纠错与发音弱项闯关3
+	“通勤断网磨耳朵 + AI 音素级打分拯救哑巴英语，三端会员与进度实时互通”
+	远路播客微信小程序
+	轻度学习者、微信生态高频用户
+	零安装即开即用、生词本闪卡间隔复习与句子本影子跟读，账号权益全端同步3
+	“微信搜「远路播客」，碎片时间同步复习生词本与句子本，零负担坚持打卡”
+	在 B站冷启动运营方面，可以分三步放大流量杠杆。首先，“老视频全量挂载 + 新视频挑战赛”双管齐下：由于一个 Toy 支持同时绑定多个本人已过审视频17，上线当天即可用 video bind 将「远路漫漫」过往播放量最高的 5–10 期英语播客视频全部挂上本 Toy 入口80，瞬间盘活长尾播放；同时发布 2 期强钩子新视频（如展示自己用 1,500+ 集播客做像素听力游戏的开发与实玩挑战，设置“你能顶着 1.15x 静默深空活过第 5 关吗”互动悬念）。其次，吃透官方活动与自然推荐池：新视频务必携带 Tag bilibilitoy 与话题 #哔哩哔哩Toy创意挑战（或当期 #B站AI创造公开赛）4；当 Toy 浏览量超过 500 后会在每周一自动进入【哔哩哔哩玩具铺】推荐页；当账号满足权益等级 ≥ 4 级、粉丝 ≥ 1,000 且联动视频播放突破 10,000 时，立即联系平台运营申请与「哔哩哔哩Toy」官号联合投稿，冲击更大公域流量池4。最后，借助现有埋点量化转化效果：你在 wxkzd.com 注册页已预设了「渠道来源：B站」选项7，无需修改后端即可通过统计 Toy 发布前后 B站来源新注册增量与活跃度变化，持续迭代结算页钩子文案与精选关卡排序。
+七、分阶段研发路线图与上线提交前验收清单
+7.1 四阶段敏捷交付节奏
+鉴于 B站 Toy 常规审核耗时短（约 10 分钟内）且支持后续迭代更新4，建议优先在 3–4 周内交付视觉精致、核心循环完整的 v1.0 首发版，验证留存与导流效果后再利用剩余 32 MB 空间稳步扩容内容：
+
+
+迭代阶段
+	建议周期
+	核心研发与内容交付物
+	阶段里程碑验收标准
+	Phase 1：骨架与只读管线打通
+	第 1 周
+	初始化 yuanlu-toy/ 工程；实现 sync-yuanlu.mjs 只读采集器（首批接入 VOA 白名单）、FFmpeg -16 LUFS 切片转码脚本、generate-levels.mjs 自动出题器与 pyftsubset 字体子集化脚本。
+	一键跑通前 10 关离线打包（包体 < 8 MB）；真机浏览器验证双轨音频保调变速无异常。
+	Phase 2：像素舞台、玩法与 SDK 集成（v1.0 MVP）
+	第 2–3 周
+	完成复古像素电台舞台与 9-Slice UI；开发 4 类题型、三维难度调制、Combo 超频、5 枚电波插件、像素磁带图鉴与橙色错词复盘；接入 toyBridge.ts 并填充 30 关（A1–C2，420 条切片，总包约 17.64 MB）。
+	toy_doctor.py 预检 0 ERROR；在密码访问测试 Toy 中通过 iOS/Android B站 App 真机联调。
+	Phase 3：正式发布与站内流量引爆
+	第 4 周
+	正式上线（确认分类策略）并首发 2 期示范视频；批量将历史高播英语播客视频 video bind 绑定本 Toy；带官方活动 Tag 冲刺 500 浏览入【玩具铺】及破万播申请联合投稿。
+	完成全链路冷启动，开始追踪 B站至远路播客三端的自然新增注册转化。
+	Phase 4：内容扩容与语音轻互动（v1.5–v2.0）
+	上线后按月
+	在剩余 32.36 MB 预算内按月新增主题像素磁带（如《圣诞颂歌》特别篇、职场专题）；评估利用 toy.requestMicrophone() 增加趣味跟读声波能量条小游戏（而把深度 AI 音素级评分继续保留为远路 Android 版核心拉力）3。
+	形成“新播客上架 → 新像素磁带更新 → 视频连载推广”的长期飞轮。
+	7.2 提交审核前必过检查清单（Pre-Flight Checklist）
+每次向 https://www.bilibili.com/toy/publish/ 上传构建产物前，请严格按以下清单逐项核验：
+1. 包体与静态预检：运行 python3 toy_doctor.py dist-toy/ 确认退出码为 0（无 ERROR）并逐条审阅 WARN；核对 dist-toy/index.html 解压体积 ≪ 1 MB，整包 ≪ 50 MB，无 /assets/... 绝对路径，且不含 .mjs、.git、.DS_Store、toy.yaml 等非白名单或冗余文件17。
+2. 零外域请求与降级稳态：在普通桌面浏览器（非 B站容器）打开 dist-toy/index.html 确认 toyBridge 自动降级且界面正常运作；打开开发者工具 Network 面板确认游玩全程零外部 API/音频跨域请求。
+3. 双端真机音画实测：通过密码访问预览链接，在 iOS 与 Android 版 B站 App 真机扫码实测：首击立即解锁声音、0.85x 与 1.15x 播放主播人声不变调、横竖屏旋转后画布无变小裁切、安全区无遮挡、像素边缘锐利无模糊4。
+4. 云接口节流与免交互底线：检查答题过程中不触发任何 setCloudStorage 请求，仅在结算/切后台批量落盘 1 次；确认分数未破记录时不重复调用 submitScore；确认未登录与未关注状态下 A1–B2 主线关卡均可正常畅玩4。
+5. 合规终审与分类复核：全局搜索构建产物，确认无 wxkzd.com 可点击外链、无站外二维码、无第三方登录按钮、无用户自建昵称或自由发布文本入口；核对封面图与图标清晰合规，并依据目标受众年龄段最终确认发布分类标签4。
+引用的著作
+1. 哔哩Steam(哔哩Toys合集), https://www.bilibili.com/toy/toys/steam.html
+2. gityuanbao/liuxiaoyan-action: 刘晓艳行动｜把背单词变成闯关战斗, https://github.com/gityuanbao/liuxiaoyan-action
+3. 下载远路播客Android App, https://wxkzd.com/download
+4. 有Toy相关问题？先看这篇答疑帖！（更新至2026.12.01） - 哔哩哔哩, https://www.bilibili.com/opus/1241171666570051585
+5. 面向B站网页游戏《FX 简单!》的量化交易程序：自适应多因子策略+, https://github.com/Tsumugi-rui/fx-quant
+6. 鼠鼠大撤离 - 悬浮功能面板 - 源代码 - Greasy Fork, https://greasyfork.org/zh-CN/scripts/590326-%E9%BC%A0%E9%BC%A0%E5%A4%A7%E6%92%A4%E7%A6%BB-%E6%82%AC%E6%B5%AE%E5%8A%9F%E8%83%BD%E9%9D%A2%E6%9D%BF/code
+7. https://wxkzd.com/
+8. https://git.gim.ink/gimholg/Little-Fighter-Wemake/src/commit/f047b95d604a97c35dc1ba6ce5f70a0943c72568/docs/dev/Toy%20JS%20SDK.md
+9. Terms of Use and Privacy Note - VOA - Voice of America English News, https://learningenglish.voanews.com/p/6021.html
+10. Sources and licenses - SmashTutor, https://smashtutor.com/sources/
+11. Toy 平台介绍| 把你的创意，做成大家能互动的TOY - Bilibili, https://www.bilibili.com/toy/intro
+12. 哔哩哔哩Toy - 维基百科，自由的百科全书, https://zh.wikipedia.org/zh-hans/%E5%93%94%E5%93%A9%E5%93%94%E5%93%A9Toy
+13. bilibili每周必看, https://www.bilibili.com/h5/weekly-recommend
+14. https://developer.aliyun.com/article/1792520
+15. BIP 创造公开赛× Toy | 让你的参赛作品即点即玩 - Bilibili, https://www.bilibili.com/toy/intro?act=bip
+16. 怎么把你的TOY 运营成10w+ 爆款 - Bilibili, https://www.bilibili.com/toy/toy-ops-whitepaper/index.html
+17. toy/skills/toy/SKILL.md at main · bilibili/toy - GitHub, https://github.com/bilibili/toy/blob/main/skills/toy/SKILL.md
+18. toy/skills/toy/references/content-checklist.md at main - GitHub, https://github.com/bilibili/toy/blob/main/skills/toy/references/content-checklist.md
+19. https://git.gim.ink/gimholg/Little-Fighter-Wemake/raw/commit/6f8583787929002fa32efd202f11919d2ed53aaa/vite.config.ts
+20. https://pygamestudio.com/platform/bilibili_toy/
+21. bilibili Toy | Pygame Studio, https://pygamestudio.com/zh-cn/platform/bilibili_toy/
+22. PAW v0.12.1 Toy ranking integration - GitHub, https://github.com/namjeesung/paw-swat/blob/main/docs/v0.12.1/TOY-RANKING.md
+23. zombie-world/README.md at main - Mr-Salticidae - GitHub, https://github.com/Mr-Salticidae/zombie-world/blob/main/README.md
+24. bilibili/toy - GitHub, https://github.com/bilibili/toy
+25. 哔哩哔哩开放平台管理规范 - Bilibili, https://openhome.bilibili.com/agreement/management-protocol
+26. Dramas | 远路播客, https://www.wxkzd.com/podcast/cmqyzjp9i0gkmgxu027nokvq9
+27. Learning English Conversations - 远路播客, https://www.wxkzd.com/podcast/cmm7me07d0a0rgxn80ssm3baw
+28. Learn Grammar for CEFR A1 | 远路播客, https://www.wxkzd.com/podcast/cmk5iw40h01a2gxkaet6p63w2
+29. 素材上传用户须知 - bilibili游戏开放平台, https://open.biligame.com/tosmaterial.html
+30. VOA Learning English · Channel - 远路播客, https://www.wxkzd.com/channel/VOA%20Learning%20English
+31. https://www.wxkzd.com/podcast/cmo1mbn2c0fevgxp8o6namchh/episodes
+32. Copyright. - Fun Easy English, https://funeasyenglish.com/new-copyright.htm
+33. 圣诞颂歌| 英语故事|远路播客【网站精读+跟读+生词本】 - Bilibili, https://www.bilibili.com/video/BV1C9ZtBAEyo/
+34. 热门播客 - 远路播客, https://www.wxkzd.com/discover/trending
+35. ELLLO Podcast | 远路播客, https://wxkzd.com/podcast/cmv2i3ck704b5gxbqid78mvai
+36. FAQs about ELLLO - English Listening Lesson Library Online, https://elllo.org/about/faq.htm
+37. elllo teacher - Apple Podcasts, https://podcasts.apple.com/us/podcast/elllo-teacher/id1813516570
+38. Learning Easy English | 远路播客, https://www.wxkzd.com/podcast/cmivwgyal0002dy4ox06ri749
+39. Learning English Vocabulary - 远路播客, https://www.wxkzd.com/podcast/cmuwhq1ym01kagxuu4shspun4
+40. Learning English For Work | 远路播客, https://www.wxkzd.com/podcast/cmiuk5l990000dykoguncqfyb
+41. 70 Years of BBC Learning English - YouTube, https://www.youtube.com/watch?v=xZgk3naFMLY
+42. Subtitled Educational Videos: Enhancing Learning and Accessibility, https://learningmole.com/subtitled-educational-videos/
+43. Short Wave | 远路播客, https://www.wxkzd.com/podcast/cmv5hg5gx004mgx4lyhiobz07
+44. Podnews Daily | 远路播客, https://wxkzd.com/podcast/cmvb5xvls03kegxgnrzfnd6l2
+45. VA-11 Hall-A / Papers Please Comparison - Matthewmatosis : r/Games, https://www.reddit.com/r/Games/comments/5j2ka5/va11_halla_papers_please_comparison_matthewmatosis/
+46. VA-11 Hall-A - Wikipedia, https://en.wikipedia.org/wiki/VA-11_Hall-A
+47. PENS Model - Crafting Play, https://crafting-play.vercel.app/game-design/frameworks-and-models/pens-model/pens-model/
+48. Gamification 2.0. Beyond Points and Badges: Designing - Medium, https://uxmag.medium.com/gamification-2-0-a1d765efc70e
+49. Gamified Language Learning: Why It Works and How to Use It, https://budling.net/blog/gamified-language-learning
+50. 5 App Gamification Examples You Must Copy Today - BlueThrone, https://bluethrone.io/blog/5-app-gamification-examples-you-must-copy-today
+51. pixel-character-pipeline-research.md - liyupi/ai-model-world - GitHub, https://github.com/liyupi/ai-model-world/blob/main/docs/pixel-character-pipeline-research.md
+52. 11 Best Web Game Engines for 2026, Compared - Cinevva, https://app.cinevva.com/guides/web-game-engines-comparison
+53. Ranking JavaScript Canvas Frameworks | by Dr Abstract - Medium, https://drabstract.medium.com/ranking-javascript-canvas-frameworks-3c3e407ab7d8
+54. phaser - NPM, https://www.npmjs.com/package/phaser
+55. phaserjs/custom-build: Create your own custom Phaser 3 ... - GitHub, https://github.com/phaserjs/custom-build
+56. Best JavaScript and HTML5 game engines (updated for 2025), https://blog.logrocket.com/best-javascript-html5-game-engines-2025/
+57. How to Fix Blurry Pixel Art in a Web Game Without image-rendering, https://bugnet.io/blog/how-to-fix-web-pixel-art-blurry-missing-image-rendering
+58. Retro, crisp pixel art in HTML 5 games - Belén Albeza, https://www.belenalbeza.com/articles/retro-crisp-pixel-art-in-html-5-games/
+59. Crisp pixel art look with image-rendering - Game development | MDN, https://developer.mozilla.org/en-US/docs/Games/Techniques/Crisp_pixel_art_look
+60. 缝合像素字体：3步搞定像素游戏的清晰中文显示 - CSDN博客, https://blog.csdn.net/gitblog_00598/article/details/159486595
+61. https://fonts.zeoseven.com/items/570/
+62. unknown_url
+63. 僵尸危机：方块头· 经典复刻版 - GitHub, https://github.com/lebronfzc/jiangshiweijifzc
+64. HTMLMediaElement: preservesPitch property - Web APIs | MDN, https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/preservesPitch
+65. How to Change Audio and Video Playback Speed in React Without, https://neko-note.org/en/react-playback-rate-en/
+66. playback rate / sound pitch #149 - katspaugh/wavesurfer.js - GitHub, https://github.com/katspaugh/wavesurfer.js/issues/149
+67. How to play/decode Ogg Opus Audio in Safari? - Stack Overflow, https://stackoverflow.com/questions/62216863/how-to-play-decode-ogg-opus-audio-in-safari
+68. Audio playback fails on iOS/Safari for .oga files (WhatsApp audio), https://github.com/chatwoot/chatwoot/issues/13210
+69. GitHub - KilledByAPixel/ZzFX: A Tiny JavaScript Sound FX System, https://github.com/KilledByAPixel/ZzFX
+70. ZzFX Sound Effect Generator for Playdate, https://devforum.play.date/t/zzfx-sound-effect-generator-for-playdate/25770
+71. ZzFXM - A tiny JavaScipt music generator, https://keithclark.co.uk/articles/zzfxm/
+72. GitHub - keithclark/ZzFXM: A super small music generator for use in, https://github.com/keithclark/ZzFXM
+73. FFmpeg loudnorm Filter: EBU R128 Loudness Normalization Guide, https://www.ffmpeg-micro.com/blog/ffmpeg-loudnorm-filter-ebu-r128
+74. How can I normalize audio using ffmpeg? - Super User, https://superuser.com/questions/323119/how-can-i-normalize-audio-using-ffmpeg
+75. FFmpeg Batch Processing for Podcasts — Media Pipeline, https://www.mediapipeline.org/media-ingestion-format-architecture/ffmpeg-batch-processing-for-podcasts/
+76. Podcast File Size: Bitrate, Mono vs Stereo, Limits | Smol for Mac, https://smolmac.com/solutions/podcasters
+77. B站里那个「点开就玩」的Toy：你提需求，UP主真写了七十多个版本, https://post.m.smzdm.com/p/awwm79wm/
+78. typhoon live info & tiered emergency preparedness, minimal single, https://github.com/Mr-Salticidae/typhoon-eye
+79. B站Toy同步事故复盘:版本指纹先定性,外部cron做兜底 - 蛛网之上, https://tiaozhuxiansheng.com/2026-07-11-b-toy-cron-v1-cea9032/
+80. 一天作息英语- My daily routine【毫不费力学英语】_哔哩哔哩, https://www.bilibili.com/video/BV1sx4y1s76B/
+81. 适合初学者的慢速听力和跟读（A1-A2）｜ 学习英语的激励 - Bilibili, https://www.bilibili.com/video/BV1oQaCzEEv7/
